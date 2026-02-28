@@ -2,12 +2,13 @@ import { google } from "googleapis";
 import { createHmac, timingSafeEqual } from "crypto";
 
 export default async (request: Request) => {
-  console.log("Received request: ", request)
+  console.log("Received request")
   // --- Verify the request is from Notion ---
   const body = await request.text();
   const signature = request.headers.get("X-Notion-Signature");
 
   if (!signature || !process.env.NOTION_VERIFICATION_TOKEN) {
+    console.warn("Unauthorized request")
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
     });
@@ -21,6 +22,7 @@ export default async (request: Request) => {
   );
 
   if (!isTrusted) {
+    console.warn("Invalid signature")
     return new Response(JSON.stringify({ error: "Invalid signature" }), {
       status: 401,
     });
@@ -28,6 +30,7 @@ export default async (request: Request) => {
 
   // --- Parse the verified payload ---
   const payload = JSON.parse(body);
+  console.log(payload)
 
   const properties = payload.data || payload;
   const title = properties["Name"] || properties["Title"] || "Untitled Event";
