@@ -1,16 +1,37 @@
 import { google } from "googleapis";
+import { createHmac, timingSafeEqual } from "crypto";
 
 export default async (request: Request) => {
-  // Parse the incoming webhook payload from Notion
-  const payload = await request.json();
-  console.log(payload)
+  console.log("Received request: ", request)
+  // --- Verify the request is from Notion ---
+  const body = await request.text();
+  const signature = request.headers.get("X-Notion-Signature");
 
-  // Extract event details from Notion properties
-  // Adjust these property names to match YOUR Notion database
+  if (!signature || !process.env.NOTION_VERIFICATION_TOKEN) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+    });
+  }
+
+  const calculatedSignature = `sha256=${createHmac("sha256", process.env.NOTION_VERIFICATION_TOKEN).update(body).digest("hex")}`;
+
+  const isTrusted = timingSafeEqual(
+    Buffer.from(calculatedSignature),
+    Buffer.from(signature)
+  );
+
+  if (!isTrusted) {
+    return new Response(JSON.stringify({ error: "Invalid signature" }), {
+      status: 401,
+    });
+  }
+
+  // --- Parse the verified payload ---
+  const payload = JSON.parse(body);
+
   const properties = payload.data || payload;
-
   const title = properties["Name"] || properties["Title"] || "Untitled Event";
-  const date = properties["Date"]; // e.g., "2026-03-15" or {"start": "2026-03-15", "end": "2026-03-16"}
+  const date = properties["Date"];
   const description = properties["Description"] || "";
 
   if (!date) {
@@ -19,11 +40,10 @@ export default async (request: Request) => {
     });
   }
 
-  // Parse date - Notion can send dates in various formats
   const startDate = typeof date === "object" ? date.start : date;
   const endDate = typeof date === "object" && date.end ? date.end : startDate;
 
-  // Authenticate with Google using the service account
+  // --- Create Google Calendar event ---
   const auth = new google.auth.JWT({
     email: process.env.GOOGLE_CLIENT_EMAIL,
     key: process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
@@ -32,19 +52,18 @@ export default async (request: Request) => {
 
   const calendar = google.calendar({ version: "v3", auth });
 
-  // Determine if it's an all-day event or a timed event
-  const isAllDay = startDate.length === 10; // "2026-03-15" vs "2026-03-15T10:00:00"
+  const isAllDay = startDate.length === 10;
 
   const event = isAllDay
     ? {
         summary: title,
-        description: description,
+        description,
         start: { date: startDate },
         end: { date: endDate },
       }
     : {
         summary: title,
-        description: description,
+        description,
         start: { dateTime: startDate, timeZone: "Asia/Kuala_Lumpur" },
         end: { dateTime: endDate, timeZone: "Asia/Kuala_Lumpur" },
       };
