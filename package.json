@@ -12,5 +12,8 @@
   "type": "commonjs",
   "dependencies": {
     "googleapis": "^171.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.3.2"
   }
 }

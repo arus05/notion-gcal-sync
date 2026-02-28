@@ -3,6 +3,7 @@ import { google } from "googleapis";
 export default async (request: Request) => {
   // Parse the incoming webhook payload from Notion
   const payload = await request.json();
+  console.log(payload)
 
   // Extract event details from Notion properties
   // Adjust these property names to match YOUR Notion database
